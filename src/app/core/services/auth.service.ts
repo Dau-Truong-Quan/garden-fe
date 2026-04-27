@@ -1,8 +1,30 @@
 import { Injectable, signal, computed } from '@angular/core';
-import { Observable, of, throwError, delay } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { Observable, throwError, of } from 'rxjs';
+import { tap, catchError, switchMap } from 'rxjs/operators';
 import { AuthResponse, LoginCredentials, RegisterCredentials, User } from '../models/user.model';
 
 const STORAGE_KEY = 'verdant.session';
+const ACCESS_TOKEN_KEY = 'verdant.accessToken';
+const REFRESH_TOKEN_KEY = 'verdant.refreshToken';
+
+export const API_BASE = 'http://localhost:8080';
+
+/**
+ * Google Sign-In OAuth 2.0 Web Client ID — must match the one configured in
+ * auth-service application.properties (google.client-id). Create one at:
+ * https://console.cloud.google.com/apis/credentials  (Web application,
+ * authorized JavaScript origin = http://localhost:4200)
+ */
+export const GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+
+export interface BackendLoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  username: string;
+  role: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -10,49 +32,105 @@ export class AuthService {
   readonly user = this._user.asReadonly();
   readonly isAuthenticated = computed(() => this._user() !== null);
 
-  /**
-   * Sign in. In a real app this would hit an API. Here we accept any
-   * email/password combo of plausible shape so the demo flows end-to-end.
-   */
+  constructor(private http: HttpClient) {}
+
   login(credentials: LoginCredentials): Observable<AuthResponse> {
-    // Simulate latency for realistic UX (loading states, etc.)
-    if (!this.isEmailValid(credentials.email)) {
-      return throwError(() => new Error('That email address looks unusual. Please check the spelling.')).pipe(delay(700));
-    }
-    if (credentials.password.length < 6) {
-      return throwError(() => new Error('Password should be at least 6 characters.')).pipe(delay(700));
-    }
+    return this.http
+      .post<BackendLoginResponse>(`${API_BASE}/auth/login`, {
+        username: credentials.username,
+        password: credentials.password,
+      })
+      .pipe(
+        tap((res) => this.storeTokens(res.accessToken, res.refreshToken)),
+        switchMap((res) => {
+          const user: User = {
+            id: res.userId,
+            username: res.username,
+            email: '',
+            name: res.username,
+            role: res.role,
+            joinedAt: new Date(),
+            avatarSeed: res.username,
+          };
+          return of({ user, token: res.accessToken, refreshToken: res.refreshToken });
+        }),
+        catchError((err) => {
+          const msg =
+            err.error?.message ?? err.error?.error ?? 'Login failed. Please check your credentials.';
+          return throwError(() => new Error(msg));
+        }),
+      );
+  }
 
-    const user: User = {
-      id: this.makeId(),
-      email: credentials.email,
-      name: this.guessNameFromEmail(credentials.email),
-      joinedAt: new Date(),
-      avatarSeed: credentials.email,
-    };
-    const response: AuthResponse = { user, token: this.makeToken() };
+  googleLogin(idToken: string): Observable<AuthResponse> {
+    return this.http
+      .post<BackendLoginResponse>(`${API_BASE}/auth/google`, { idToken })
+      .pipe(
+        tap((res) => this.storeTokens(res.accessToken, res.refreshToken)),
+        switchMap((res) => {
+          const user: User = {
+            id: res.userId,
+            username: res.username,
+            email: '',
+            name: res.username,
+            role: res.role,
+            joinedAt: new Date(),
+            avatarSeed: res.username,
+          };
+          return of({ user, token: res.accessToken, refreshToken: res.refreshToken });
+        }),
+        catchError((err) => {
+          const msg =
+            err.error?.message ?? err.error?.error ?? 'Google sign-in failed. Please try again.';
+          return throwError(() => new Error(msg));
+        }),
+      );
+  }
 
-    return of(response).pipe(delay(900));
+  refreshAccessToken(): Observable<BackendLoginResponse> {
+    const refreshToken = this.getRefreshToken();
+    if (!refreshToken) {
+      return throwError(() => new Error('No refresh token available.'));
+    }
+    return this.http
+      .post<BackendLoginResponse>(`${API_BASE}/auth/refresh`, { refreshToken })
+      .pipe(tap((res) => this.storeTokens(res.accessToken, res.refreshToken)));
   }
 
   register(payload: RegisterCredentials): Observable<AuthResponse> {
     if (!payload.acceptedTerms) {
-      return throwError(() => new Error('You\'ll need to accept the terms before joining the garden.')).pipe(delay(500));
+      return throwError(() => new Error("You'll need to accept the terms before joining the garden."));
     }
-    if (!this.isEmailValid(payload.email)) {
-      return throwError(() => new Error('That email address looks unusual.')).pipe(delay(700));
-    }
-    if (payload.password.length < 8) {
-      return throwError(() => new Error('Pick a password of 8 characters or more.')).pipe(delay(700));
-    }
-    const user: User = {
-      id: this.makeId(),
-      email: payload.email,
-      name: payload.name,
-      joinedAt: new Date(),
-      avatarSeed: payload.email,
-    };
-    return of({ user, token: this.makeToken() }).pipe(delay(900));
+    return this.http
+      .post<BackendLoginResponse>(`${API_BASE}/auth/register`, {
+        username: payload.username,
+        email: payload.email,
+        password: payload.password,
+      })
+      .pipe(
+        tap((res) => this.storeTokens(res.accessToken, res.refreshToken)),
+        switchMap((res) => {
+          const user: User = {
+            id: res.userId,
+            username: res.username,
+            email: payload.email,
+            name: payload.name || res.username,
+            role: res.role,
+            joinedAt: new Date(),
+            avatarSeed: res.username,
+          };
+          return of({ user, token: res.accessToken, refreshToken: res.refreshToken });
+        }),
+        catchError((err) => {
+          let msg = err.error?.message ?? err.error?.error;
+          if (!msg) {
+            msg = err.status === 409
+              ? 'That username or email is already taken.'
+              : 'Registration failed. Please try again.';
+          }
+          return throwError(() => new Error(msg));
+        }),
+      );
   }
 
   persistSession(response: AuthResponse): void {
@@ -61,11 +139,29 @@ export class AuthService {
   }
 
   logout(): void {
+    const refreshToken = this.getRefreshToken();
+    if (refreshToken) {
+      this.http.post(`${API_BASE}/auth/logout`, { refreshToken }).subscribe({ error: () => {} });
+    }
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
     this._user.set(null);
   }
 
-  // === helpers ===
+  getAccessToken(): string | null {
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+  }
+
+  getRefreshToken(): string | null {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+  }
+
+  private storeTokens(accessToken: string, refreshToken: string): void {
+    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  }
+
   private restoreUser(): User | null {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -75,22 +171,5 @@ export class AuthService {
     } catch {
       return null;
     }
-  }
-
-  private isEmailValid(email: string): boolean {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  }
-
-  private guessNameFromEmail(email: string): string {
-    const local = email.split('@')[0] ?? 'friend';
-    return local.charAt(0).toUpperCase() + local.slice(1).replace(/[._-]/g, ' ');
-  }
-
-  private makeId(): string {
-    return 'usr_' + Math.random().toString(36).slice(2, 10);
-  }
-
-  private makeToken(): string {
-    return 'tok_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   }
 }

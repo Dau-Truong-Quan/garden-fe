@@ -27,6 +27,12 @@ import { TPipe } from '../../../shared/pipes/t.pipe';
               @if (hasError('name')) { <small class="field__msg">{{ 'register.field.name.error' | t }}</small> }
             </div>
 
+            <div class="field" [class.field--error]="hasError('username')">
+              <label for="username">{{ 'register.field.username' | t }}</label>
+              <input id="username" type="text" formControlName="username" autocomplete="username" [placeholder]="'register.field.username.placeholder' | t" />
+              @if (hasError('username')) { <small class="field__msg">{{ errorFor('username') }}</small> }
+            </div>
+
             <div class="field" [class.field--error]="hasError('email')">
               <label for="email">{{ 'register.field.email' | t }}</label>
               <input id="email" type="email" formControlName="email" autocomplete="email" placeholder="hello@example.com" />
@@ -292,6 +298,7 @@ export class RegisterComponent {
 
   form = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
+    username: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/^[A-Za-z0-9_.-]+$/)]],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],
     acceptedTerms: [false, [Validators.requiredTrue]],
@@ -316,17 +323,18 @@ export class RegisterComponent {
     return k ? this.tr.t(k) : '';
   });
 
-  hasError(field: 'name' | 'email' | 'password'): boolean {
+  hasError(field: 'name' | 'username' | 'email' | 'password'): boolean {
     const c = this.form.controls[field];
     return c.invalid && (c.dirty || c.touched);
   }
 
-  errorFor(field: 'name' | 'email' | 'password'): string {
+  errorFor(field: 'name' | 'username' | 'email' | 'password'): string {
     this.tr.locale();
     const c = this.form.controls[field];
     if (!c.errors) return '';
     if (c.errors['required']) return this.tr.t('register.field.required');
     if (c.errors['email']) return this.tr.t('register.field.emailUnusual');
+    if (c.errors['pattern']) return this.tr.t('register.field.usernamePattern');
     if (c.errors['minlength']) {
       const min = c.errors['minlength'].requiredLength;
       return this.tr.t('register.field.minLength', { n: min });
