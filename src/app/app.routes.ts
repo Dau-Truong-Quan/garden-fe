@@ -69,5 +69,12 @@ export const routes: Routes = [
       import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
     title: 'Your garden · Verdant',
   },
+  {
+    path: 'profile',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/profile/edit-profile.component').then((m) => m.EditProfileComponent),
+    title: 'Edit profile · Verdant',
+  },
   { path: '**', redirectTo: '' },
 ];

@@ -1,7 +1,8 @@
-import { Component, HostListener, signal, inject } from '@angular/core';
+import { Component, HostListener, signal, inject, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { ProfileService } from '../../core/services/profile.service';
 import { TPipe } from '../../shared/pipes/t.pipe';
 import { LangSwitchComponent } from '../../shared/components/lang-switch.component';
 
@@ -41,7 +42,13 @@ import { LangSwitchComponent } from '../../shared/components/lang-switch.compone
           <app-lang-switch />
           @if (auth.isAuthenticated()) {
             <a routerLink="/dashboard" class="hd__user" [title]="'nav.dashboard' | t">
-              <span class="hd__avatar">{{ initial() }}</span>
+              <span class="hd__avatar" [class.hd__avatar--img]="avatarUrl()">
+                @if (avatarUrl(); as src) {
+                  <img [src]="src" alt="" />
+                } @else {
+                  {{ initial() }}
+                }
+              </span>
               <span class="hd__user-name">{{ auth.user()?.name }}</span>
             </a>
             <button class="hd__signout" (click)="signOut()">{{ 'common.signOut' | t }}</button>
@@ -149,7 +156,10 @@ import { LangSwitchComponent } from '../../shared/components/lang-switch.compone
       font-size: 0.85rem;
       font-weight: 400;
       font-style: normal;
+      overflow: hidden;
     }
+    .hd__avatar--img { border-radius: 50%; }
+    .hd__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .hd__signout {
       font-size: 0.7rem;
       letter-spacing: 0.2em;
@@ -198,9 +208,19 @@ import { LangSwitchComponent } from '../../shared/components/lang-switch.compone
 export class HeaderComponent {
   protected auth = inject(AuthService);
   private router = inject(Router);
+  private profile = inject(ProfileService);
 
   scrolled = signal(false);
   menuOpen = signal(false);
+
+  avatarUrl = computed(() => {
+    const u = this.auth.user();
+    if (!u) return null;
+    return this.profile.resolveAvatarUrl({
+      avatarUrl: u.avatarUrl ?? null,
+      avatarFileId: u.avatarFileId ?? null,
+    });
+  });
 
   @HostListener('window:scroll')
   onScroll() {

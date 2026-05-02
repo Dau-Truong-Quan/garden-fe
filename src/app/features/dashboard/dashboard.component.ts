@@ -249,7 +249,10 @@ interface TodoItem { id: number; text: string; done: boolean; }
           <section class="panel signout">
             <p class="signout-name" [innerHTML]="signedInAs()"></p>
             <p class="signout-email">{{ user()?.email }}</p>
-            <button class="btn small" (click)="signOut()">{{ 'dashboard.signOut' | t }}</button>
+            <div class="signout-actions">
+              <a routerLink="/profile" class="btn small">Edit profile</a>
+              <button class="btn small" (click)="signOut()">{{ 'dashboard.signOut' | t }}</button>
+            </div>
           </section>
 
         </aside>
@@ -638,6 +641,12 @@ interface TodoItem { id: number; text: string; done: boolean; }
     }
     .signout .btn { color: var(--cream); border-color: var(--cream); }
     .signout .btn:hover { background: var(--cream); color: var(--moss-deep); }
+    .signout-actions {
+      display: flex;
+      gap: var(--s-2);
+      flex-wrap: wrap;
+    }
+    .signout-actions .btn { text-decoration: none; }
 
     @media (max-width: 880px) {
       .dash-grid { grid-template-columns: 1fr; }

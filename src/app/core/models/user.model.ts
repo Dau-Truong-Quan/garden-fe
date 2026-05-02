@@ -6,6 +6,12 @@ export interface User {
   role?: string;
   joinedAt: Date;
   avatarSeed?: string;
+  avatarUrl?: string;
+  avatarFileId?: string;
+  phone?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  address?: string;
 }
 
 export interface LoginCredentials {

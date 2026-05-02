@@ -16,7 +16,7 @@ export const API_BASE = 'http://localhost:8080';
  * https://console.cloud.google.com/apis/credentials  (Web application,
  * authorized JavaScript origin = http://localhost:4200)
  */
-export const GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+export const GOOGLE_CLIENT_ID = '44417195297-v0nst05a8eftbsg2p7i4tsvki2bbb4dh.apps.googleusercontent.com';
 
 export interface BackendLoginResponse {
   accessToken: string;
@@ -136,6 +136,20 @@ export class AuthService {
   persistSession(response: AuthResponse): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(response));
     this._user.set(response.user);
+  }
+
+  updateUser(user: User): void {
+    this._user.set(user);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as AuthResponse) : null;
+      const next: AuthResponse = parsed
+        ? { ...parsed, user }
+        : { user, token: this.getAccessToken() ?? '', refreshToken: this.getRefreshToken() ?? undefined };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
   }
 
   logout(): void {

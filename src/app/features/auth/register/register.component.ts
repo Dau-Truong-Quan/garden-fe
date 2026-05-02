@@ -343,21 +343,46 @@ export class RegisterComponent {
   }
 
   submit() {
+    // --- TEMP debug: uncomment console.logs to see why submit might bail ---
+    console.log('[Register] click — form value:', this.form.getRawValue());
+    console.log('[Register] form valid?', this.form.valid);
+    console.log('[Register] per-control errors:', {
+      name: this.form.controls.name.errors,
+      username: this.form.controls.username.errors,
+      email: this.form.controls.email.errors,
+      password: this.form.controls.password.errors,
+      acceptedTerms: this.form.controls.acceptedTerms.errors,
+    });
+
     this.formError.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      if (!this.form.controls.acceptedTerms.value) {
+      // Surface a specific message instead of silently bailing
+      if (this.form.controls.name.invalid) {
+        this.formError.set(this.tr.t('register.field.required'));
+      } else if (this.form.controls.username.invalid) {
+        this.formError.set(this.form.controls.username.errors?.['pattern']
+          ? this.tr.t('register.field.usernamePattern')
+          : this.tr.t('register.field.required'));
+      } else if (this.form.controls.email.invalid) {
+        this.formError.set(this.tr.t('register.field.emailUnusual'));
+      } else if (this.form.controls.password.invalid) {
+        this.formError.set(this.tr.t('register.field.minLength', { n: 8 }));
+      } else if (!this.form.controls.acceptedTerms.value) {
         this.formError.set(this.tr.t('register.error.terms'));
       }
       return;
     }
     this.loading.set(true);
+    console.log('[Register] calling auth.register()…');
     this.auth.register(this.form.getRawValue()).subscribe({
       next: (res) => {
+        console.log('[Register] success:', res);
         this.auth.persistSession(res);
         this.router.navigateByUrl('/dashboard');
       },
       error: (err: Error) => {
+        console.error('[Register] error:', err);
         this.loading.set(false);
         this.formError.set(err.message);
       },
