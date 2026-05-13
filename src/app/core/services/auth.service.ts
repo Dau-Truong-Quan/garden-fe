@@ -8,7 +8,7 @@ const STORAGE_KEY = 'verdant.session';
 const ACCESS_TOKEN_KEY = 'verdant.accessToken';
 const REFRESH_TOKEN_KEY = 'verdant.refreshToken';
 
-export const API_BASE = 'http://localhost:8080';
+export const API_BASE = 'http://34.158.43.6';
 
 /**
  * Google Sign-In OAuth 2.0 Web Client ID — must match the one configured in
