@@ -8,7 +8,7 @@ const STORAGE_KEY = 'verdant.session';
 const ACCESS_TOKEN_KEY = 'verdant.accessToken';
 const REFRESH_TOKEN_KEY = 'verdant.refreshToken';
 
-export const API_BASE = 'http://34.158.43.6';
+export const API_BASE = '';
 
 /**
  * Google Sign-In OAuth 2.0 Web Client ID — must match the one configured in
@@ -174,6 +174,14 @@ export class AuthService {
   private storeTokens(accessToken: string, refreshToken: string): void {
     localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as AuthResponse;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, token: accessToken, refreshToken }));
+    } catch {
+      // ignore storage errors
+    }
   }
 
   private restoreUser(): User | null {
